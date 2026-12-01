@@ -96,11 +96,14 @@ class Title(unittest.TestCase):
 
 class MoreSecrets(unittest.TestCase):
     def test_other_webhooks_keys_and_passwords_in_addresses(self):
-        line = ("hook https://hooks.slack.com/services/T000/B000/XXXXsecretXXXX bot https://api.telegram.org/bot123456:AAsecretAAsecretAAsecretAAsecretAA/send "
-                "db postgres://shop:s3cretpw@db:5432/shop key AKIAABCDEFGHIJKLMNOP and ghp_abcdefghijklmnopqrstuvwxyz0123456789 "
-                "jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmnop")
+        # Made up, and put together here so no file holds a whole token-shaped string: a code host's
+        # secret scanning reads the files, not what the test builds (1 Dec: an alert on the Telegram one)
+        line = ("hook https://hooks.slack.com/" + "services/T000/B000/XXXXsecretXXXX bot https://api.telegram.org/bot123456:"
+                + "AAsecret" * 4 + "AA/send db postgres://shop:s3cretpw@db:5432/shop key " + "AKIA" + "ABCDEFGHIJKLMNOP"
+                + " and " + "ghp_" + "abcdefghijklmnopqrstuvwxyz0123456789 "
+                + "jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmnop")
         out = text.redact(line)
-        for secret in ("XXXXsecretXXXX", "AAsecretAA", "s3cretpw", "AKIAABCDEFGHIJKLMNOP", "ghp_abc", "eyJhbGci"):
+        for secret in ("XXXXsecretXXXX", "AAsecretAA", "s3cretpw", "AKIA" + "ABCDEFGHIJKLMNOP", "ghp_abc", "eyJhbGci"):
             self.assertNotIn(secret, out)
         self.assertIn("postgres://[hidden]@db", out)
 
