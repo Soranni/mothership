@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mothership crew</title>
+<!-- The source of docs/img/crew.png: every crew member as the ship page draws it, with its job.
+     The figure is the one in src/mothership/web/ship.js (the crew loop near "drawn last so they
+     are on top"); keep the two alike when the page's figures change. The lower row is ideas, not
+     built. Render it with: node docs/img/src/capture.cjs crew -->
+<style>
+:root{--void:#05080f;--panel:#0f1724;--edge:#2b3950;--text:#e9e6dc;--dim:#8f9bb0;--accent:#86d9f0;
+  --din:"DIN Alternate","Bahnschrift","Avenir Next Condensed","Roboto Condensed","Segoe UI",system-ui,sans-serif;
+  --sans:system-ui,-apple-system,"Segoe UI",sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--void);color:var(--text);font:14px/1.45 var(--sans)}
+#sheet{width:760px;padding:22px 22px 24px;background:var(--void)}
+h2{font:600 11px/1.2 var(--din);letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin:0 0 10px}
+h2.later{margin-top:22px}
+.row{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.card{background:var(--panel);border:1px solid var(--edge);border-radius:6px;padding:10px 12px 12px}
+.later .card{background:transparent;border-style:dashed}
+svg{display:block;margin:0 auto 4px}
+.name{font:600 17px/1.2 var(--din);letter-spacing:.03em;text-align:center}
+.tag{font:600 10px/1.2 var(--din);letter-spacing:.12em;text-transform:uppercase;text-align:center;color:var(--dim);margin:3px 0 7px}
+.job{font-size:12.5px;line-height:1.42;color:#c9cdd6}
+.later .name,.later .job{color:var(--dim)}
+</style>
+</head>
+<body>
+<div id="sheet">
+  <h2>The crew</h2>
+  <div class="row" id="now"></div>
+  <h2 class="later">Ideas for later: not built</h2>
+  <div class="row later" id="later"></div>
+</div>
+<script>
+const INK = "#070b13";
+const NOW = [
+  {id: "watch", name: "Watch", color: "#d9d4c4", tag: "always · no AI",
+   job: "Every minute reads each app's logs, containers and web errors. One incident per cause, S1 to S4; only S1 alarms your phone. Can start a crashed container again."},
+  {id: "lookout", name: "Lookout", color: "#4aa8ff", tag: "optional · Claude",
+   job: "Investigates S1 and S2 incidents (S3 hourly, in batches) and writes a verdict: what happened, why, what to do. Read-only, sandboxed, on a budget."},
+  {id: "engineer", name: "Engineer", color: "#f08a3c", tag: "optional · --fixes",
+   job: "Writes a failing test and the fix in a sandboxed copy of the code. Mothership checks the patch and runs the tests itself."},
+  {id: "gunner", name: "Gunner", color: "#e0679a", tag: "optional · --fixes",
+   job: "Reviews every fix: does it fix the cause, can it be abused? Only on approve is the pull request opened. Merging stays yours."},
+];
+const LATER = [
+  {id: "tester", name: "Tester", tag: "idea",
+   job: "After you update a test copy, opens it in a browser, runs your hand-test list and reports pass or fail per test, with what it saw. Test copy only."},
+  {id: "navigator", name: "Navigator", tag: "idea",
+   job: "Once a week, one ship in turn, reads the code, the incident history and the roadmap and proposes at most three improvements, each with its evidence; a dependency or security-advisory update is one kind. Read-only."},
+  {id: "quartermaster", name: "Quartermaster", tag: "idea",
+   job: "Watches the stores: disk filling up, a backup that did not run, a certificate near expiry, and says so before it hurts."},
+  {id: "medic", name: "Medic", tag: "idea",
+   job: "When a deploy broke an app, offers to roll it back to the commit that ran before. Only with your OK, one tap."},
+];
+const BADGE = {tester: "M-3.2 .6 L-1 2.8 L3.2 -2", lookout: "M-2 1 a2 2 0 1 0 4 0 a2 2 0 1 0 -4 0", engineer: "M-2.5 3 L2.5 -1 M1 -2 l2 2", gunner: "M-3 1 H3 M0 -2 V4",
+  watch: "M-3.5 1 Q0 -3 3.5 1 Q0 5 -3.5 1 Z",
+  navigator: "M0 -3 L1.6 2 L0 1 L-1.6 2 Z", quartermaster: "M-3 -2 H3 V3 H-3 Z M-3 0.5 H3", medic: "M-3.5 .5 H-1.5 L-.5 -2 L.8 3 L1.8 .5 H3.5"};
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; }
+
+// The figure from ship.js, at three times its size. A later role is its outline only.
+function figure(c, later) {
+  const svg = el("svg", {width: 96, height: 108, viewBox: "-16 -27 32 36"}, document.createElement("div"));
+  el("ellipse", {cx: 0, cy: 13, rx: 8, ry: 2.6, fill: "#000", opacity: later ? .25 : .5}, svg);
+  const fig = el("g", later ? {opacity: .55} : {}, svg);
+  const fill = col => later ? "none" : col;
+  const line = later ? {stroke: "#8f9bb0", "stroke-width": .7, "stroke-dasharray": "1.6 1.2"} : {};
+  el("rect", {x: -5, y: 5, width: 4.2, height: 8, rx: 2, fill: fill("#27344f"), ...line}, fig);
+  el("rect", {x: .8, y: 5, width: 4.2, height: 8, rx: 2, fill: fill("#27344f"), ...line}, fig);
+  el("rect", {x: -8.5, y: -6, width: 17, height: 10, rx: 3.5, fill: fill("#55688c"), ...line}, fig);
+  el("rect", {x: -9.5, y: -4, width: 3.5, height: 9, rx: 1.7, fill: fill(c.color), ...line}, fig);
+  el("rect", {x: 6, y: -4, width: 3.5, height: 9, rx: 1.7, fill: fill(c.color), ...line}, fig);
+  el("rect", {x: -6, y: -5, width: 12, height: 12, rx: 4, fill: later ? "#05080f" : c.color, stroke: later ? "#8f9bb0" : INK, "stroke-width": .8, ...(later ? {"stroke-dasharray": "1.6 1.2"} : {})}, fig);
+  el("path", {d: BADGE[c.id], fill: "none", stroke: later ? "#8f9bb0" : c.id === "watch" ? "#1a2130" : "#fff", "stroke-width": 1.2, "stroke-linecap": "round", "stroke-linejoin": "round"}, fig);
+  el("circle", {cx: 0, cy: -11.5, r: 7.2, fill: later ? "#05080f" : "#f4f2ea", stroke: later ? "#8f9bb0" : INK, "stroke-width": .8, ...(later ? {"stroke-dasharray": "1.6 1.2"} : {})}, fig);
+  el("rect", {x: -5, y: -14.5, width: 10, height: 5.6, rx: 2.8, fill: later ? "none" : "#15233d", ...line}, fig);
+  if (!later) el("rect", {x: -3.6, y: -13.6, width: 3.4, height: 1.5, rx: .75, fill: "#9fd8ff"}, fig);
+  if (c.id === "lookout") { el("path", {d: "M5 -17 L8 -23", stroke: "#f4f2ea", "stroke-width": 1.2}, fig); el("circle", {cx: 8, cy: -23.5, r: 1.5, fill: c.color}, fig); }
+  if (c.id === "watch") { el("rect", {x: 8, y: -2, width: 5, height: 7, rx: 1, fill: "#2a3345", stroke: INK, "stroke-width": .5}, fig); el("circle", {cx: 10.5, cy: 0, r: 1.3, fill: "#ffe2b0"}, fig); }
+  return svg;
+}
+function card(c, later, into) {
+  const d = document.createElement("div"); d.className = "card";
+  d.appendChild(figure(c, later));
+  for (const [cls, text] of [["name", c.name], ["tag", c.tag], ["job", c.job]]) {
+    const p = document.createElement("div"); p.className = cls; p.textContent = text; d.appendChild(p);
+  }
+  into.appendChild(d);
+}
+NOW.forEach(c => card(c, false, document.getElementById("now")));
+LATER.forEach(c => card(c, true, document.getElementById("later")));
+</script>
+</body>
+</html>

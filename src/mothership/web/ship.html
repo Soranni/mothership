@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#05080f">
+<meta name="form-token" content="{{token}}">
+<!-- On a phone's home screen it opens as an app of its own (Share → Add to Home Screen). -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Mothership">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<title>Mothership</title>
+<!-- The ship page. Drawn by /ship.js from /state and /events. No inline script: the CSP allows
+     only that file. The look: a lit deck plan cut
+     open inside a dark hull. Colour is kept for state (ok, behind, bad, off; S1 to S4); steel, bone
+     white and one pale signal blue carry everything else. What is laid over the picture is one set of
+     instruments: five text styles (the --t-* variables), one frame for every panel (.eq), one family
+     of buttons, and readouts (label, value, unit) wherever a fact is a number or a state. -->
+<style>
+:root{--void:#05080f;--panel:#0f1724;--panel2:#18233a;--bar:#0a101b;--edge:#2b3950;--rule:#1d283b;--line:#44546f;--text:#e9e6dc;--dim:#8f9bb0;
+  --ok:#45d99a;--behind:#f2b33d;--bad:#ff5a52;--off:#4c586c;--s2:#ff8f5a;--accent:#86d9f0;
+  --din:"DIN Alternate","Bahnschrift","Avenir Next Condensed","Roboto Condensed","Segoe UI",system-ui,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --sans:system-ui,-apple-system,"Segoe UI",sans-serif;
+  /* The five text styles. Everything written on the page is one of them. */
+  --t-title:600 24px/1.15 var(--din);      /* what a panel is about */
+  --t-label:600 11px/1.2 var(--din);       /* section and field labels: tracked capitals */
+  --t-body:14px/1.5 var(--sans);           /* prose, and text from the server */
+  --t-data:12.5px/1.5 var(--mono);         /* numbers, ids, commits, times */
+  --t-cap:12px/1.45 var(--sans)}           /* small print */
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--void);color:var(--text);font:var(--t-body);overflow:hidden}
+#stage{position:fixed;inset:0}
+svg#svg{width:100%;height:100%;display:block;font-family:var(--din)}
+
+/* ---- text ---- */
+h1,h2,h3,p,dl,dd,ol,ul{margin:0}
+h2{font:var(--t-title);letter-spacing:.02em}
+h3,dt,.lab,#hud b,#legend b,.toast b,.uh{font:var(--t-label);letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+h3{display:flex;align-items:center;gap:10px;margin:22px 0 4px}
+h3::after{content:"";flex:1;height:1px;background:var(--edge)}
+code,.time,.id,.v,.n,.dom{font:var(--t-data);font-variant-numeric:tabular-nums}
+code{color:var(--accent)}
+.time,.id{color:var(--dim)}
+.u{font:var(--t-cap);color:var(--dim);margin-left:5px}
+.sub,.what{font-size:13.5px;line-height:1.45;color:var(--dim)}
+.hint{font:var(--t-cap);color:var(--dim)}
+.cnt{font:var(--t-data);letter-spacing:0;color:var(--text);padding:0 6px;border:1px solid var(--edge);border-radius:2px}
+a{color:var(--accent);text-underline-offset:2px}
+a:hover{color:#fff}
+/* a line that opens something (an incident, a ship): a button that reads as text */
+button.lnk{display:inline;height:auto;padding:0;font:inherit;letter-spacing:0;white-space:normal;text-align:left;color:inherit;background:none;border:0;border-radius:0;cursor:pointer;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+button.lnk.ttl{display:block;width:100%;line-height:1.4}
+button.lnk:hover{background:none;color:#fff;text-decoration-color:var(--accent)}
+/* a status word: a small tag in its state's colour */
+.st{display:inline-block;font:600 10.5px/1 var(--din);letter-spacing:.1em;text-transform:uppercase;white-space:nowrap;padding:3px 6px 2px;border:1px solid var(--line);border-radius:2px;color:var(--text);vertical-align:1px}
+.st.ok{color:var(--ok);border-color:#1f6b53}.st.behind{color:var(--behind);border-color:#6b5116}.st.bad{color:var(--bad);border-color:#8d3a37}.st.off{color:var(--dim)}
+.lvl{display:inline-block;font:700 10.5px/1 var(--din);letter-spacing:.04em;padding:3px 4px 2px;border-radius:2px;color:#0b0f17;border:1px solid transparent}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;flex:none}
+.dot.ok{background:var(--ok)}.dot.behind{background:var(--behind)}.dot.bad{background:var(--bad)}.dot.off{background:var(--off)}
+
+/* ---- controls: one family. Quiet by default; .stop the dangerous one ---- */
+button{display:inline-flex;align-items:center;justify-content:center;height:30px;padding:0 12px;font:600 12.5px/1 var(--din);letter-spacing:.06em;white-space:nowrap;text-decoration:none;
+  color:var(--text);background:#151f33;border:1px solid var(--line);border-radius:2px;cursor:pointer;transition:background .12s,border-color .12s,color .12s}
+button:hover{border-color:var(--accent);background:#1c2a44;color:#fff}
+button:active{background:var(--panel)}
+button:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible,.pin:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.stop{color:var(--bad);border-color:#8d3a37;background:#241114}
+button.stop:hover{border-color:var(--bad);background:#3a1719;color:#fff}
+button.stop.on{background:var(--bad);border-color:var(--bad);color:#190808}
+button:disabled,button:disabled:hover{color:var(--dim);background:none;border:1px dashed var(--edge);cursor:default}
+button.sm,.acts button,.side button,.pin button,.logbar button{height:26px;padding:0 10px;font-size:12px}
+.x{width:28px;height:26px;padding:0;font:400 18px/1 var(--sans);color:var(--dim);background:none;border-color:transparent}
+.acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+/* a switch and a three-way selector, as on a panel */
+input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;position:relative;width:28px;height:16px;margin:0;background:var(--bar);border:1px solid var(--line);border-radius:2px;cursor:pointer;transition:background .12s,border-color .12s}
+input[type=checkbox]::before{content:"";position:absolute;left:2px;top:2px;width:10px;height:10px;border-radius:1px;background:var(--dim);transition:transform .12s}
+input[type=checkbox]:checked{background:#11303c;border-color:#4b8ea3}
+input[type=checkbox]:checked::before{transform:translateX(12px);background:var(--accent)}
+.segc{display:inline-flex;flex:none;border:1px solid var(--line);border-radius:2px;white-space:nowrap}
+.segc label,#settings .segc label{display:block;position:relative}
+.segc label+label{border-left:1px solid var(--line)}
+.segc input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.segc span{display:block;padding:0 10px;font:600 12px/24px var(--din);letter-spacing:.06em;color:var(--dim)}
+.segc label:hover span{color:var(--text)}
+.segc input:checked+span{background:#11303c;color:var(--accent)}
+.segc input:focus-visible+span{outline:2px solid var(--accent);outline-offset:1px}
+.segc input:disabled{cursor:default}
+.segc input:disabled+span{opacity:.4}
+
+/* ---- the instrument strip along the top: one bar, a cell per reading ---- */
+#hud{position:fixed;top:0;left:0;right:0;display:flex;flex-wrap:wrap;align-items:stretch;z-index:2;
+  background:#070b14f2 repeating-linear-gradient(to bottom,transparent 0 43px,var(--edge) 43px 44px)}
+.cell{display:flex;align-items:center;gap:6px;height:44px;padding:0 9px;border-right:1px solid var(--edge);white-space:nowrap}
+.spacer{flex:1}
+.spacer~.cell{border-right:0;border-left:1px solid var(--edge)}
+#hud h1{font:600 15px/1 var(--din);letter-spacing:.18em;text-transform:uppercase}
+#hud b{margin-right:2px;font-size:10.5px;letter-spacing:.11em}
+.cell .n{color:var(--text);margin-right:5px}
+.cell .n:last-child{margin-right:0}
+.cell .dot{margin:0}
+.cell .sq,#legend i{display:inline-block;width:8px;height:8px;border-radius:1px}
+.cell.need{background:#2a1f0a}
+.cell.need b,.cell.need .n{color:var(--behind)}
+.badge{font:var(--t-label);letter-spacing:.1em;text-transform:uppercase;color:var(--behind);background:#2a1f0a}
+#fuelBar{width:56px;height:6px;background:var(--bar);border:1px solid var(--line);overflow:hidden}
+#fuelBar i{display:block;height:100%;width:0;background:var(--ok)}
+#modeCell .st{margin:0}
+.ctl{gap:6px;padding:0 7px}
+.ctl button{padding:0 10px}
+#legend{position:fixed;left:14px;bottom:12px;display:flex;gap:6px 14px;align-items:center;flex-wrap:wrap;font:500 12px/1 var(--din);letter-spacing:.04em;color:var(--dim);z-index:1;pointer-events:none}
+#legend span{display:inline-flex;align-items:center;gap:6px}
+#legend b{font-size:10.5px}
+#legend b~b{margin-left:10px}
+#legend .dot{margin:0}
+
+/* ---- equipment: every panel is the same frame. A hairline, a tick at each corner, a title strip, the body below ---- */
+.eq{--tick:var(--accent);position:fixed;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--edge);box-shadow:0 14px 40px #000c}
+.eq::before,.pin::before{content:"";position:absolute;inset:-1px;pointer-events:none;z-index:3;background:
+  linear-gradient(var(--tick),var(--tick)) 0 0/14px 1px,linear-gradient(var(--tick),var(--tick)) 0 0/1px 14px,
+  linear-gradient(var(--tick),var(--tick)) 100% 0/14px 1px,linear-gradient(var(--tick),var(--tick)) 100% 0/1px 14px,
+  linear-gradient(var(--tick),var(--tick)) 0 100%/14px 1px,linear-gradient(var(--tick),var(--tick)) 0 100%/1px 14px,
+  linear-gradient(var(--tick),var(--tick)) 100% 100%/14px 1px,linear-gradient(var(--tick),var(--tick)) 100% 100%/1px 14px;background-repeat:no-repeat}
+.eq>.bar{flex:none;display:flex;align-items:center;justify-content:space-between;height:36px;padding:0 5px 0 16px;background:var(--bar);border-bottom:1px solid var(--edge)}
+.bar .kind{font:var(--t-label);letter-spacing:.2em;text-transform:uppercase;color:var(--text)}
+.bar .kind::before{content:"";display:inline-block;width:6px;height:6px;margin-right:10px;background:var(--accent)}
+.eq>.body{flex:1;min-height:0;overflow:auto;overflow-wrap:anywhere;padding:14px 16px 16px}
+
+/* readouts: label, value, unit, a hairline between the rows */
+dl{display:grid;grid-template-columns:minmax(104px,auto) minmax(0,1fr);margin-top:10px}
+dt,dd{padding:6px 0;border-bottom:1px solid var(--rule);line-height:21px}
+dt{padding-right:18px}
+dd{font-variant-numeric:tabular-nums}
+dl>dt:nth-last-of-type(1),dl>dd:last-child{border-bottom:0}
+dd .st{margin-right:8px}
+dd button{margin:6px 6px 2px 0}
+dd .sub{display:block}
+dd .hint{font-size:13px}
+ol,ul{padding-left:18px}
+li{margin:3px 0}
+/* lists of lines: incidents, events, containers. Fixed columns, so the mono parts line up */
+ul.inc,ul.ev,ul.plain{list-style:none;padding:0}
+ul.inc li,ul.ev li,ul.plain li{display:grid;column-gap:10px;align-items:start;margin:0;padding:8px 0;border-bottom:1px solid var(--rule)}
+ul.inc li:last-child,ul.ev li:last-child,ul.plain li:last-child{border-bottom:0}
+ul.inc li{grid-template-columns:minmax(3.5ch,auto) 24px minmax(0,1fr) auto}
+ul.inc .id{text-align:right;padding-top:1px}
+ul.inc .lvl{margin-top:2px;text-align:center}
+.ttl{display:block;line-height:1.4}
+.meta{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;margin-top:4px;font:var(--t-cap);color:var(--dim)}
+.meta .v,.meta b{color:var(--text)}
+.meta b{font:600 12.5px/1.2 var(--din);letter-spacing:.04em}
+.meta .st:not(.ok):not(.behind):not(.bad){color:var(--dim);border-color:var(--edge)}
+.inf .hint{margin-top:6px}
+ul.ev li{grid-template-columns:8ch 78px minmax(0,1fr) auto;padding:5px 0;align-items:baseline}
+ul.ev.two li{grid-template-columns:auto minmax(0,1fr)}
+.by{font:600 12px/1.6 var(--din);letter-spacing:.04em;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.by .dot{margin-right:6px}
+ul.plain li{grid-template-columns:auto minmax(0,1fr) auto;column-gap:0;padding:7px 0;align-items:center}
+ul.plain .dom{color:var(--text)}
+ul.plain .hint{padding-left:10px;text-align:right}
+/* a fold: a quiet row that opens */
+details.fold{margin-top:8px;border:1px solid var(--edge);border-radius:2px;padding:0 12px}
+summary{cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+details.fold>summary{padding:8px 0;font:600 12.5px/1.2 var(--din);letter-spacing:.06em;color:var(--dim)}
+details.fold>summary::before,.ut summary>span:first-child::before{content:"+";display:inline-block;width:14px;font:var(--t-data);color:var(--accent)}
+details.fold[open]>summary::before,.ut details[open]>summary>span:first-child::before{content:"−"}
+summary:hover{color:var(--text)}
+
+/* ---- the detail panel: docked on the right, the picture drawn in the room that is left ---- */
+body{--drawer:clamp(380px,38vw,560px)}
+body.wide{--drawer:clamp(440px,44vw,760px)}
+#card{top:0;right:0;bottom:0;width:var(--drawer);border-width:0 0 0 1px;box-shadow:none;z-index:3}
+#card::before{inset:0 0 0 -1px}
+#card>.body{padding:18px 24px 28px}
+body.detail #stage,body.detail #hud{right:var(--drawer)}
+body.detail #pins{display:none}
+body.detail #toasts{right:calc(var(--drawer) + 14px)}
+#card .head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#card h2 .dot{width:11px;height:11px;margin-right:10px;vertical-align:2px}
+#card h2+.sub,#card .head+.sub,#card .what{margin-top:4px}
+#card .dom{color:var(--dim)}
+#card a code{text-decoration:underline}
+#card svg.plan{display:block;width:100%;height:auto;margin:14px 0 6px;font-family:var(--din);background:#090e18;border:1px solid var(--edge);border-radius:2px}
+#card .back{margin:-4px 0 12px}
+#card svg.hours{display:block;width:100%;height:44px;margin-top:8px}
+/* evidence: lines from a log, exactly as they were kept. Text only, wrapped, never markup */
+ul.lines{list-style:none;padding:0;margin-top:6px}
+ul.lines li{margin:0;padding:7px 0;border-bottom:1px solid var(--rule)}
+ul.lines li:last-child{border-bottom:0}
+ul.lines .src{display:flex;gap:10px;font:var(--t-cap);color:var(--dim)}
+ul.lines pre{margin:3px 0 0;font:var(--t-data);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text)}
+.quiet{margin-top:10px;padding:9px 12px;border:1px dashed var(--edge);border-radius:2px;font-size:13.5px;line-height:1.45;color:var(--dim)}
+#card .cols h3{margin-top:22px}
+@media (min-width:1150px){body.wide #card .cols{display:grid;grid-template-columns:1.25fr 1fr;gap:0 30px;align-items:start}
+  body.wide #card .cols h3{margin:17px 0 0}}
+
+/* ---- the settings: switches in two columns, the log's two buttons, the usage table ---- */
+#settings{top:52px;right:12px;width:min(364px,calc(100vw - 24px));max-height:calc(100vh - 64px);z-index:5}
+#settings h3{margin:16px 0 8px}
+#settings h3:first-child{margin-top:0}
+#settings label{display:flex;align-items:center;gap:9px;font-size:13.5px;line-height:1.2;cursor:pointer}
+.sw{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px}
+.sw .full{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px}
+.row button{flex:1}
+.row .hint+button{flex:none}
+#logState{margin-top:8px}
+.ut{font:var(--t-data);font-variant-numeric:tabular-nums}
+.ut .uh,.ut summary,.ut .ur{display:grid;grid-template-columns:minmax(0,1fr) 7ch 9ch;align-items:center;padding:4px 0}
+.ut .uh{padding-top:0;font-size:10.5px;letter-spacing:.1em}
+.ut summary,.ut>.ur{border-top:1px solid var(--rule);color:var(--text)}
+.ut span+span{text-align:right}
+.ut summary>span:first-child,.ut .ur>span:first-child{font:13.5px/1.5 var(--sans)}
+.ut>.ur>span:first-child{padding-left:14px}
+.ut details .ur{color:var(--dim);padding:1px 0 1px 14px}
+.ut details .ur:last-child{padding-bottom:6px}
+.ut details .ur>span:first-child{font:var(--t-cap)}
+.ut .dot{width:6px;height:6px;margin-right:7px;vertical-align:1px}
+.ut+.hint{margin-top:8px;padding-top:8px;border-top:1px solid var(--rule)}
+
+/* ---- the full log ---- */
+#logg{position:fixed;inset:0;background:#05080fb8;display:flex;align-items:center;justify-content:center;padding:16px;z-index:4}
+#logg>.eq{position:relative;width:min(820px,100%);max-height:86vh}
+#logg>.eq>.body{padding:0 20px 18px}
+.logbar{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 12px;margin:0 -20px;padding:10px 20px;background:var(--panel);border-bottom:1px solid var(--edge)}
+.logbar .say{font-size:13.5px;color:var(--dim)}
+.logbar .say b{color:var(--text);font-weight:600}
+.logbar .acts{margin:0}
+#logg h3{margin-top:18px}
+#logg .sub{margin-top:8px}
+
+/* ---- the notes that wait for the owner, and the messages ---- */
+#pins{position:fixed;right:12px;top:56px;display:flex;flex-direction:column;gap:8px;width:min(318px,calc(100vw - 24px));max-height:calc(100vh - 250px);overflow:auto;padding:1px;z-index:2}
+.pin{--tick:var(--behind);position:relative;flex:none;background:#181205f7;border:1px solid #5a4514;padding:9px 12px 11px;font-size:13.5px;line-height:1.4;box-shadow:0 8px 24px #000a;cursor:pointer;animation:pop .25s ease-out;overflow-wrap:anywhere}
+.pin:hover{border-color:#8d6c1c}
+.pin .ph{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:4px}
+.pin .lab{color:var(--behind);letter-spacing:.12em}
+.pin .id{color:#b89a55;white-space:nowrap}
+.pin .more{display:none;margin-top:8px;padding-top:8px;border-top:1px solid #3d2f10}
+.pin:hover .more,.pin:focus-within .more,.pin.open .more{display:block}
+.pin .sub{color:#c9bb98}
+.pin .sub+.sub,.pin .sub+ol,.pin ol+a,.pin .sub+a{margin-top:6px}
+.pin ol{font-size:13px}
+.pin a{display:inline-block;font-size:13px}
+.pin .sent{display:block;font:var(--t-cap);color:var(--dim)}
+#toasts{position:fixed;right:14px;bottom:14px;display:flex;flex-direction:column;gap:6px;width:min(340px,calc(100vw - 28px));pointer-events:none;z-index:2}
+.toast{background:#0f1724f5;border:1px solid var(--edge);border-left:2px solid var(--accent);padding:8px 12px 9px;font-size:13.5px;line-height:1.4;
+  box-shadow:0 8px 24px #000a;animation:pop .25s ease-out,fade .6s 9.4s forwards;overflow-wrap:anywhere}
+.toast b{display:flex;align-items:center;margin-bottom:3px;font-size:10.5px}
+.toast b .dot{width:6px;height:6px;margin-right:7px}
+.toast[data-crew]{pointer-events:auto;cursor:pointer}
+.toast[data-crew]:hover{border-color:var(--line)}
+.toast.bad{border-left-color:var(--bad)}.toast.you{border-left-color:var(--behind)}.toast.ok{border-left-color:var(--ok)}
+@keyframes pop{from{transform:translateY(8px);opacity:0}}
+@keyframes fade{to{opacity:0}}
+
+body.no-toasts #toasts,body.no-pins #pins,body.no-marks .scan{display:none}
+body.calm *,body.calm *::before,body.calm *::after{animation:none!important;transition:none!important}
+[hidden]{display:none!important}
+
+/* ---- the picture ---- */
+@keyframes twinkle{0%,100%{opacity:.25}50%{opacity:.9}}
+@keyframes pulse{from{opacity:.45}to{opacity:1}}
+@keyframes alarm{from{opacity:1}to{opacity:.25}}
+@keyframes flow{to{stroke-dashoffset:-26}}
+@keyframes step{from{transform:translateY(0)}to{transform:translateY(-3px)}}
+@keyframes bob{from{transform:translateY(0)}to{transform:translateY(-2px)}}
+@keyframes breathe{from{transform:scale(1)}to{transform:scale(1.045)}}
+@keyframes drift{from{opacity:0;transform:translate(0,2px)}30%{opacity:.9}to{opacity:0;transform:translate(3px,-7px)}}
+.star.tw{animation:twinkle 5s infinite}
+.name{fill:var(--text);font-size:13px;font-weight:600;letter-spacing:.05em;text-anchor:middle;pointer-events:none}
+.tag{font-size:9.5px;font-weight:600;text-anchor:middle;pointer-events:none;fill:var(--behind)}
+.name,.tag,.who{paint-order:stroke;stroke:var(--void);stroke-width:3px;stroke-linejoin:round}
+.label{pointer-events:none;opacity:0;transition:opacity .15s}
+.label text{fill:var(--text);font-size:9.5px;font-weight:600;letter-spacing:.06em;text-anchor:middle}
+[data-kind=room]:hover .label,[data-kind=room].sel .label,[data-kind=room]:focus-visible .label,body.labels .label{opacity:1}
+.read{fill:#bfeee0;font-size:8px;font-weight:600;text-anchor:middle;pointer-events:none;letter-spacing:.03em}
+[data-kind]{cursor:pointer}
+svg g:focus{outline:none}
+.wall{fill:#4a576e;stroke:#4a576e;stroke-width:6;stroke-linejoin:round}
+[data-kind=room]:hover .wall,[data-kind=room].sel .wall,[data-kind=room]:focus-visible .wall{fill:var(--accent);stroke:var(--accent)}
+.bunk:hover .frame,.bunk.sel .frame,.bunk:focus-visible .frame{stroke:var(--accent);stroke-width:1.6}
+[data-kind=ship]:hover .shell,[data-kind=ship].sel .shell,[data-kind=ship]:focus-visible .shell,[data-kind=pod]:hover .shell,[data-kind=pod].sel .shell,[data-kind=pod]:focus-visible .shell{stroke:var(--accent);stroke-width:2.2}
+[data-kind=crew].sel .ring,[data-kind=crew]:focus-visible .ring,[data-kind=watch].sel .ring,[data-kind=watch]:focus-visible .ring,[data-kind=crew]:hover .ring,[data-kind=watch]:hover .ring{opacity:1}
+.ring{fill:none;stroke:var(--accent);stroke-width:1.6;opacity:0}
+.guide{stroke:var(--accent);stroke-width:1.2;stroke-dasharray:2 14;opacity:.4;animation:flow 2.4s linear infinite}
+.door{stroke:#d7dde8;stroke-width:3;stroke-linecap:round}
+.ribs{stroke:#05080f;stroke-width:16;stroke-dasharray:1.5 8;opacity:.5}
+.strip{stroke-width:3.5;stroke-linecap:round}
+.strip.ok,.s-ok{stroke:var(--ok)}.strip.behind,.s-behind{stroke:var(--behind)}.strip.bad,.s-bad{stroke:var(--bad)}.strip.off,.s-off{stroke:var(--off)}
+.lamp.ok,.f-ok{fill:var(--ok)}.lamp.behind,.f-behind{fill:var(--behind)}.lamp.off,.f-off{fill:var(--off)}
+.lamp.bad,.f-bad{fill:var(--bad)}
+.lamp.bad,.strip.bad{animation:alarm .6s infinite alternate}
+.lamp .halo{opacity:.28}.lamp.off .halo{opacity:0}
+.bay{stroke:#3b4962;stroke-width:1}
+.bay.ok{fill:#12382d}.bay.behind{fill:#3d2f10}.bay.bad{fill:#451b1b}.bay.off{fill:#121924}.bay.none{fill:#0e141f;stroke-dasharray:2 2}
+.trail{stroke:#fff;stroke-width:3;stroke-dasharray:1 8;stroke-linecap:round;opacity:0;transition:opacity 8s}
+.trail.on{opacity:.9;transition:opacity .3s}
+.flame{fill:url(#gFlame);animation:pulse .16s infinite alternate}
+.heat{opacity:0;transition:opacity 2s;pointer-events:none}
+.core{animation:pulse 1.8s infinite alternate}
+.led{animation:alarm 1.1s infinite alternate}
+.bot.busy{animation:bob .5s infinite alternate}
+.spark{opacity:0}.busy .spark{animation:alarm .12s infinite alternate}
+.dish.on .wave,.lock.on .beacon{animation:alarm .22s 12 alternate;opacity:1}
+.lock.run .beacon{animation:alarm .5s infinite alternate;opacity:1}
+.beacon{opacity:.25}
+.wave{fill:none;stroke:var(--accent);stroke-width:1.6;opacity:.3}
+.walk .leg1{animation:step .22s infinite alternate}
+.walk .leg2{animation:step .22s .22s infinite alternate}
+.zzz{fill:#cdd8f0;font-size:8px;font-weight:700;animation:drift 3.2s infinite;pointer-events:none}
+.sleeper{transform-box:fill-box;transform-origin:50% 50%;animation:breathe 2.6s ease-in-out infinite alternate}
+.bunk.out .sleeper,.bunk.out .zzz,.bunk.in .made,.bunk.in .bedlight{display:none}
+/* a bunk nobody has yet: the bare frame, unlit */
+.bunk.none .sleeper,.bunk.none .zzz,.bunk.none .made,.bunk.none .bedlight,.bunk.none .sheet{display:none}
+.bunk.none{opacity:.45}
+.sealed{pointer-events:none}
+.scan{opacity:0;transition:opacity .25s;pointer-events:none}
+.scan.on{opacity:.95}
+.bubble rect,.bubble path{fill:#f1efe6}
+.bubble text{fill:#0b1220;font-size:8px;text-anchor:middle;font-weight:700}
+.who{fill:var(--text);font-size:8px;text-anchor:middle;font-weight:600;letter-spacing:.04em}
+.bubble,.who,.parcel{pointer-events:none}
+.dark{opacity:.5}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
+/* A phone: the picture on top in a strip that scrolls sideways, the notes and messages below it in the page. */
+@media (max-width:700px){
+  body{overflow:auto}
+  #hud{position:static}
+  .cell{padding:0 12px;flex:1 1 auto;height:40px}
+  #hud{background-image:repeating-linear-gradient(to bottom,transparent 0 39px,var(--edge) 39px 40px)}
+  .spacer{display:none}
+  .spacer~.cell{border-left:0;border-right:1px solid var(--edge)}
+  button{height:34px}
+  button.sm,.acts button,.side button,.pin button,.logbar button{height:32px}
+  .x{width:34px;height:30px}
+  #stage{position:relative;inset:auto;overflow-x:auto}
+  svg#svg{width:760px;height:auto;aspect-ratio:1420/930}
+  #pins,#toasts{position:static;width:auto;max-height:none;margin:8px 12px}
+  #legend{position:static;margin:10px 12px}
+  #card{left:0;width:auto;border-left:0}
+  #card>.body{padding:14px 16px 24px}
+  body.detail #stage,body.detail #hud{right:auto}
+  #toasts .toast{animation:pop .25s ease-out}
+  .pin .more{display:block}
+  #settings{top:8px;right:8px;width:calc(100vw - 16px);max-height:calc(100vh - 16px)}
+  #logg{padding:8px}
+  #logg>.eq>.body{padding:0 14px 16px}
+  .logbar{margin:0 -14px;padding:10px 14px}
+  ul.ev li{grid-template-columns:8ch minmax(0,1fr) auto}
+  ul.ev:not(.two) .txt{grid-column:1/-1;grid-row:2}
+}
+</style>
+</head>
+<body>
+<header id="hud">
+  <div class="cell"><h1>Mothership</h1></div>
+  <span class="cell badge" id="note" hidden></span>
+  <span class="cell" id="fleetChip" title="Ships by state"></span>
+  <span class="cell" id="incChip" title="Open incidents by level" hidden></span>
+  <span class="cell" id="fuelChip" title="The crew's budget left today" hidden><b>Fuel</b><span id="fuelBar"><i></i></span><span class="n" id="fuelText">–</span></span>
+  <span class="cell" id="needChip" title="What only you can end: an S1 or S2 never closes itself"><b>Waiting for you</b><span class="n" id="needN">0</span></span>
+  <span class="spacer"></span>
+  <span class="cell" id="modeCell" title="The mode in the config"><b>Mode</b><span class="st" id="modeText">–</span></span>
+  <span class="cell" id="clock"><b>Time</b><span class="n" id="clockTime"></span></span>
+  <div class="cell ctl">
+    <button id="setBtn" type="button" aria-expanded="false" aria-controls="settings">Settings</button>
+    <button id="loggBtn" type="button">Full log</button>
+  </div>
+</header>
+<div id="stage"><svg id="svg" viewBox="80 18 1420 930" preserveAspectRatio="xMidYMid meet" role="img" aria-label="The mothership with one docked ship per app you run"></svg></div>
+<div id="pins" aria-live="polite"></div>
+<div id="toasts" aria-live="polite"></div>
+<div id="legend" aria-hidden="true">
+  <b>Ships</b><span><span class="dot ok"></span>running</span><span><span class="dot behind"></span>behind upstream</span><span><span class="dot bad"></span>down or unhealthy</span><span><span class="dot off"></span>off</span>
+  <b>Incidents</b><span><i style="background:var(--bad)"></i>S1</span><span><i style="background:var(--s2)"></i>S2</span><span><i style="background:var(--behind)"></i>S3</span><span><i style="background:var(--dim)"></i>S4</span>
+</div>
+<aside id="card" class="eq" hidden>
+  <header class="bar"><span class="kind" id="cardKind"></span><button class="x" id="cardClose" type="button" aria-label="Close">×</button></header>
+  <div class="body" id="cardBody"></div>
+</aside>
+<div id="settings" class="eq" hidden>
+  <header class="bar"><span class="kind">Settings</span><button class="x" id="setClose" type="button" aria-label="Close">×</button></header>
+  <div class="body">
+    <h3>Picture</h3>
+    <div class="sw">
+      <div class="full">
+        <label title="The watch walks the corridor past every ship when a round is done"><input type="checkbox" data-set="round"><span>Watch's round</span></label>
+        <span class="segc" role="radiogroup" aria-label="The watch's pace" title="The watch's pace" data-set="speed">
+          <label><input type="radio" name="speed" value="slow"><span>Slow</span></label><label><input type="radio" name="speed" value="normal"><span>Normal</span></label><label><input type="radio" name="speed" value="fast"><span>Fast</span></label>
+        </span>
+      </div>
+      <label title="Brackets around the ship the watch is looking at"><input type="checkbox" data-set="marks"><span>Scan marks</span></label>
+      <label title="The crew walks to where it works. Off: it is there at once"><input type="checkbox" data-set="crewWalk"><span>Crew walks</span></label>
+      <label title="Room names always shown, not only when a room is pointed at"><input type="checkbox" data-set="labels"><span>Room names</span></label>
+      <label title="Messages from the watch and the crew, bottom right"><input type="checkbox" data-set="toasts"><span>Messages</span></label>
+      <label title="The “Needs you” notes, top right"><input type="checkbox" data-set="pins"><span>Notes</span></label>
+      <label title="A still picture: no animation at all"><input type="checkbox" data-set="calm"><span>Calm picture</span></label>
+    </div>
+    <div class="row"><span class="hint">Applies at once, in this browser only. The watch works the same.</span><button id="setReset" class="sm" type="button" title="Every switch back to its default">Reset</button></div>
+    <h3>Log</h3>
+    <div class="row">
+      <button type="button" class="sm" data-log="clear" title="Puts away everything up to now, in this browser: the log lines, and in the full log the open incidents that have not happened again since (S1 and S2 always stay). Nothing is deleted from the ledger.">Clear the log here</button>
+      <button type="button" class="sm" data-log="all" title="Brings back every line and incident that was put away">Show earlier lines</button>
+    </div>
+    <p class="hint" id="logState" aria-live="polite"></p>
+    <div id="usageBox" hidden><h3>Usage</h3>
+    <div id="usage"></div></div>
+  </div>
+</div>
+<div id="logg" hidden><div class="eq">
+  <header class="bar"><span class="kind">Full log</span><button class="x" id="loggClose" type="button" aria-label="Close">×</button></header>
+  <div class="body" id="loggBody"></div>
+</div></div>
+<script src="/ship.js"></script>
+</body>
+</html>

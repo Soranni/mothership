@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- The home-screen icon: the mothership with three docked ships, in the page's colours.
+       Rendered to src/mothership/web/icon-{180,192,512}.png; full bleed, the phone rounds the corners. -->
+  <defs>
+    <radialGradient id="glow" cx="50%" cy="46%" r="62%">
+      <stop offset="0" stop-color="#13233a"/>
+      <stop offset="1" stop-color="#05080f"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#glow)"/>
+  <g stroke="#44546f" stroke-width="6" stroke-linejoin="round">
+    <path d="M150 292v44M256 292v44M362 292v44" fill="none"/>
+    <path d="M58 236 112 168H396L456 222V250L396 292H112Z" fill="#18233a"/>
+    <path d="M112 258H426" fill="none" stroke="#2b3950"/>
+    <rect x="112" y="336" width="76" height="40" rx="8" fill="#0f1724"/>
+    <rect x="218" y="336" width="76" height="40" rx="8" fill="#0f1724"/>
+    <rect x="324" y="336" width="76" height="40" rx="8" fill="#0f1724"/>
+  </g>
+  <g fill="#86d9f0">
+    <rect x="132" y="200" width="22" height="16" rx="3"/>
+    <rect x="172" y="200" width="22" height="16" rx="3"/>
+    <rect x="212" y="200" width="22" height="16" rx="3"/>
+    <rect x="252" y="200" width="22" height="16" rx="3"/>
+    <rect x="292" y="200" width="22" height="16" rx="3"/>
+    <rect x="332" y="200" width="22" height="16" rx="3"/>
+    <rect x="372" y="200" width="22" height="16" rx="3"/>
+  </g>
+  <g fill="#45d99a">
+    <circle cx="150" cy="356" r="8"/>
+    <circle cx="256" cy="356" r="8"/>
+    <circle cx="362" cy="356" r="8"/>
+  </g>
+</svg>
